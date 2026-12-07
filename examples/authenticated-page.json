@@ -1,0 +1,25 @@
+{
+  "$schema": "../schemas/scenario.schema.json",
+  "schemaVersion": 1,
+  "name": "authenticated-page",
+  "project": "demo",
+  "baseUrl": "http://127.0.0.1:4173",
+  "url": "/?auth",
+  "viewport": {
+    "width": 800,
+    "height": 620
+  },
+  "reference": "./designs/page.png",
+  "auth": {
+    "profile": "demo-local",
+    "expectedUrl": "http://127.0.0.1:4173/?auth"
+  },
+  "ready": [
+    {
+      "locator": {
+        "text": "Signed in",
+        "exact": true
+      }
+    }
+  ]
+}

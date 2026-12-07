@@ -1,0 +1,35 @@
+{
+  "$schema": "../schemas/scenario.schema.json",
+  "schemaVersion": 1,
+  "name": "dropdown",
+  "project": "demo",
+  "baseUrl": "http://127.0.0.1:4173",
+  "url": "/",
+  "viewport": {
+    "width": 800,
+    "height": 620
+  },
+  "reference": "./designs/dropdown.png",
+  "actions": [
+    {
+      "type": "click",
+      "locator": {
+        "testId": "filter-button"
+      }
+    }
+  ],
+  "ready": [
+    {
+      "locator": {
+        "role": "menu"
+      },
+      "state": "visible"
+    }
+  ],
+  "capture": {
+    "mode": "element",
+    "target": {
+      "testId": "status-menu"
+    }
+  }
+}

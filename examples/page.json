@@ -1,0 +1,13 @@
+{
+  "$schema": "../schemas/scenario.schema.json",
+  "schemaVersion": 1,
+  "name": "page",
+  "project": "demo",
+  "baseUrl": "http://127.0.0.1:4173",
+  "url": "/",
+  "viewport": {
+    "width": 800,
+    "height": 620
+  },
+  "reference": "./designs/page.png"
+}

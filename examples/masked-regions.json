@@ -1,0 +1,24 @@
+{
+  "$schema": "../schemas/scenario.schema.json",
+  "schemaVersion": 1,
+  "name": "masked-regions",
+  "project": "demo",
+  "baseUrl": "http://127.0.0.1:4173",
+  "url": "/",
+  "viewport": {
+    "width": 800,
+    "height": 620
+  },
+  "reference": "./designs/page.png",
+  "comparison": {
+    "ignoreRegions": [
+      {
+        "x": 45,
+        "y": 18,
+        "width": 156,
+        "height": 30,
+        "reason": "Demonstration: exclude the environment-specific header label"
+      }
+    ]
+  }
+}

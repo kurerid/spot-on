@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Design Compare demo</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#222d3b;background:#eef2f6;font:15px/1.5 system-ui,sans-serif}
+header{height:64px;background:#1a293c;color:#fff;padding:19px 48px;font-weight:650;font-size:17px}
+main{width:min(704px,calc(100% - 48px));margin:42px auto 0}
+h1,h2,p{margin:0}
+h1{font-size:30px;line-height:1.2}
+.intro{color:#546477;margin:8px 0 24px}
+.toolbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+button,input,select{font:inherit}
+button{color:#27384b;border:1px solid #b9c5d2;border-radius:6px;padding:7px 12px;background:#fff;cursor:pointer}
+.primary{color:#fff;background:#2c60af;border-color:#2c60af}
+.filter{position:relative}
+.menu{position:absolute;top:44px;left:0;z-index:1;width:180px;padding:6px;border:1px solid #b9c5d2;background:white;border-radius:8px}
+.menu button{display:block;width:100%;text-align:left;border:0}
+table{width:100%;border:1px solid #c9d4df;border-collapse:separate;border-spacing:0;border-radius:8px;background:#fff;overflow:hidden}
+th,td{text-align:left;padding:13px 15px;border-bottom:1px solid #e1e7ee}
+th{background:#e5edf6;font-size:13px;letter-spacing:.03em}
+tr:last-child td{border-bottom:0}
+td:last-child{color:#3f6461}
+footer{padding:24px 48px;color:#546477;border-top:1px solid #d5dee7;margin-top:380px}
+dialog{margin:auto;border:1px solid #aebccd;border-radius:11px;width:384px;padding:24px;color:inherit}
+dialog::backdrop{background:#17253677}
+dialog h2{font-size:22px;margin-bottom:16px}
+dialog label.field{display:grid;gap:4px;margin-bottom:12px}
+dialog input:not([type=checkbox]){min-width:0;border:1px solid #b9c5d2;border-radius:6px;padding:7px 9px}
+dialog footer{display:flex;gap:8px;justify-content:flex-end;margin-top:16px;padding:12px 0 0}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header>Operations Desk</header>
+<main data-testid="dashboard">
+  <h1>Team directory</h1>
+  <p class="intro">User access and team roles</p>
+  <div class="toolbar">
+    <div class="filter">
+      <button data-testid="filter-button" aria-expanded="false">Status filter</button>
+      <div class="menu" data-testid="status-menu" role="menu" hidden>
+        <button role="menuitem">All users</button>
+        <button role="menuitem">Active</button>
+        <button role="menuitem">Invited</button>
+      </div>
+    </div>
+    <button class="primary" data-testid="create-user-button">Create user</button>
+  </div>
+  <table data-testid="users-table">
+    <thead><tr><th>Name</th><th>Role</th><th>Status</th></tr></thead>
+    <tbody data-testid="users">
+      <tr><td>Andrea Reid</td><td>Administrator</td><td>Active</td></tr>
+      <tr><td>Mina Patel</td><td>Editor</td><td>Active</td></tr>
+      <tr><td>Sam Greer</td><td>Viewer</td><td>Invited</td></tr>
+    </tbody>
+  </table>
+  <p data-testid="loading" hidden>Loading directory…</p>
+  <p data-testid="user-state" hidden></p>
+  <p data-testid="clock" hidden></p>
+</main>
+<footer>Operations Desk · Local demo data</footer>
+<dialog data-testid="create-user-modal" aria-labelledby="create-title">
+  <form method="dialog">
+    <h2 id="create-title">Create user</h2>
+    <label class="field">Name <input name="name" autocomplete="off"></label>
+    <label class="field">Role
+      <select aria-label="Role"><option value="editor">Editor</option><option value="viewer">Viewer</option></select>
+    </label>
+    <label><input type="checkbox" name="invite"> Send invitation</label>
+    <footer><button value="cancel">Cancel</button><button class="primary" value="save">Save</button></footer>
+  </form>
+</dialog>
+<script>
+const find = id => document.querySelector('[data-testid="' + id + '"]');
+const params = new URLSearchParams(location.search);
+const modal = find('create-user-modal');
+find('create-user-button').addEventListener('click', () => modal.showModal());
+const menu = find('status-menu');
+const filter = find('filter-button');
+filter.addEventListener('click', () => {
+  menu.hidden = !menu.hidden;
+  filter.setAttribute('aria-expanded', String(!menu.hidden));
+});
+for (const item of menu.querySelectorAll('button')) item.addEventListener('click', () => { menu.hidden = true; });
+if (params.has('mock')) {
+  const loading = find('loading');
+  loading.hidden = false;
+  fetch('/api/users').then(response => response.json()).then(users => {
+    const rows = find('users');
+    rows.replaceChildren();
+    for (const user of users) {
+      const row = rows.insertRow();
+      for (const field of ['name','role','status']) row.insertCell().textContent = user[field];
+    }
+    loading.hidden = true;
+  });
+}
+if (params.has('auth')) {
+  const state = find('user-state');
+  state.hidden = false;
+  state.textContent = document.cookie.includes('demo_session=fixture') ? 'Signed in' : 'Guest';
+}
+if (params.has('clock')) {
+  const clock = find('clock');
+  clock.hidden = false;
+  clock.textContent = new Date().toISOString();
+}
+if (params.has('iframe')) {
+  const iframe = document.createElement('iframe');
+  iframe.title = 'Embedded directory';
+  iframe.srcdoc = '<button>Frame action</button>';
+  document.querySelector('main').append(iframe);
+}
+if (params.has('asset')) {
+  const img = document.createElement('img');
+  img.src = '/slow-image.png';
+  img.width = 32;
+  img.height = 32;
+  document.querySelector('main').append(img);
+}
+</script>
+</body>
+</html>

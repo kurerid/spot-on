@@ -1,0 +1,39 @@
+{
+  "$schema": "../schemas/scenario.schema.json",
+  "schemaVersion": 1,
+  "name": "mocked-data",
+  "project": "demo",
+  "baseUrl": "http://127.0.0.1:4173",
+  "url": "/?mock",
+  "viewport": {
+    "width": 800,
+    "height": 620
+  },
+  "reference": "./designs/component.png",
+  "mocks": [
+    {
+      "url": "**/api/users",
+      "fixture": "./fixtures/users.json"
+    }
+  ],
+  "ready": [
+    {
+      "locator": {
+        "testId": "loading"
+      },
+      "state": "hidden"
+    },
+    {
+      "locator": {
+        "text": "Andrea Reid",
+        "exact": true
+      }
+    }
+  ],
+  "capture": {
+    "mode": "element",
+    "target": {
+      "testId": "users-table"
+    }
+  }
+}

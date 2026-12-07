@@ -1,0 +1,84 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { compareImages } from '../../src/comparison.js';
+import { comparisonSchema } from '../../src/config/schema.js';
+import { decodePng, encodePng, addPngMetadata, extractPngMetadata } from '../../src/png.js';
+import type { Image } from '../../src/png.js';
+
+const black = 0x000000ff;
+const white = 0xffffffff;
+
+function image(width: number, height: number, pixels: number[] = []): Image {
+  const data = Buffer.alloc(width * height * 4);
+  for (let i = 0; i < width * height; i++) data.writeUInt32BE(pixels[i] ?? black, i * 4);
+  return { width, height, data };
+}
+
+test('equal images, tolerable differences, and both tolerance checks', () => {
+  const reference = image(4, 1);
+  const actual = image(4, 1, [white]);
+  const options = comparisonSchema.parse({ maxDiffPixelRatio: 0.25, maxDiffPixels: 1 });
+  assert.equal(compareImages(reference, reference, options).metrics.differentPixels, 0);
+  const result = compareImages(reference, actual, options);
+  assert.equal(result.metrics.differentPixels, 1);
+  assert.equal(result.metrics.diffPixelRatio, 0.25);
+  assert.equal(result.metrics.diffPercentage, 25);
+  assert.equal(result.metrics.withinTolerance, true);
+  assert.equal(compareImages(reference, actual, { ...options, maxDiffPixelRatio: 0.2 }).metrics.withinTolerance, false);
+  assert.equal(compareImages(reference, actual, { ...options, maxDiffPixels: 0 }).metrics.withinTolerance, false);
+  assert.equal(decodePng(result.diff!, 'Diff').data.readUInt32BE(0), 0xff0000ff);
+  assert.ok(result.overlay);
+});
+
+test('mismatched and crossed dimensions keep overlap metrics independent', () => {
+  const result = compareImages(image(4, 2), image(2, 4), comparisonSchema.parse({}));
+  const { metrics } = result;
+  assert.equal(metrics.dimensionsMatch, false);
+  assert.equal(metrics.comparedPixels, 4);
+  assert.equal(metrics.totalPixels, 12);
+  assert.equal(metrics.uncomparedPixels, 8);
+  assert.equal(metrics.differentPixels, 0);
+  assert.equal(metrics.widthDelta, -2);
+  assert.equal(metrics.heightDelta, 2);
+  const diff = decodePng(result.diff!, 'Diff');
+  assert.equal(diff.data.readUInt32BE(12), 0x7d37c6ff);
+  assert.equal(diff.data.readUInt32BE(48), 0x00a89aff);
+  assert.equal(diff.data.readUInt32BE(60), 0);
+  const oversized = compareImages(image(16_384, 1), image(1, 16_384), comparisonSchema.parse({}));
+  assert.equal(oversized.metrics.comparedPixels, 1);
+  assert.equal(oversized.diff, undefined);
+});
+
+test('ignore regions clip, union overlaps, and reject a fully masked image', () => {
+  const reference = image(4, 3);
+  const actual = image(4, 3, Array(12).fill(white));
+  const result = compareImages(reference, actual, comparisonSchema.parse({
+    ignoreRegions: [
+      { x: 1, y: 0, width: 2, height: 2, reason: 'time' },
+      { x: 2, y: 1, width: 10, height: 10, reason: 'name' },
+    ],
+  }));
+  assert.equal(result.metrics.maskedPixels, 7);
+  assert.equal(result.metrics.comparedPixels, 5);
+  assert.equal(result.metrics.differentPixels, 5);
+  assert.equal(result.metrics.diffPixelRatio, 1);
+  assert.equal(actual.data.readUInt32BE(0), white);
+  assert.throws(() => compareImages(reference, actual, comparisonSchema.parse({
+    ignoreRegions: [{ x: 0, y: 0, width: 4, height: 3, reason: 'all' }],
+  })), { code: 'ALL_PIXELS_MASKED' });
+});
+
+test('PNG codec rejects invalid, damaged and over-limit data and preserves bytes in approved PNG', () => {
+  const reference = encodePng(image(3, 2));
+  assert.deepEqual(decodePng(reference, 'Reference').data, image(3, 2).data);
+  assert.throws(() => decodePng(Buffer.from('not PNG'), 'Reference'), { code: 'PNG_FORMAT' });
+  assert.throws(() => decodePng(reference.subarray(0, 40), 'Reference'), { code: 'PNG_CORRUPT' });
+  const oversized = Buffer.from(reference);
+  oversized.writeUInt32BE(20_000, 16);
+  assert.throws(() => decodePng(oversized, 'Reference'), { code: 'IMAGE_LIMIT' });
+  const approved = addPngMetadata(reference, JSON.stringify({ label: 'Эталон' }));
+  assert.equal(decodePng(approved, 'Approved').width, 3);
+  const { png, metadata } = extractPngMetadata(approved);
+  assert.deepEqual(png, reference);
+  assert.equal(JSON.parse(metadata.toString()).label, 'Эталон');
+});

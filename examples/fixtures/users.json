@@ -1,0 +1,5 @@
+[
+  { "name": "Andrea Reid", "role": "Administrator", "status": "Active" },
+  { "name": "Mina Patel", "role": "Editor", "status": "Active" },
+  { "name": "Sam Greer", "role": "Viewer", "status": "Invited" }
+]

@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.test-build/
+*.tgz
+.design-compare/
+results/
+auth/
+*.storage-state.json
+*.baseline.png
+.env

@@ -1,0 +1,35 @@
+{
+  "$schema": "../schemas/scenario.schema.json",
+  "schemaVersion": 1,
+  "name": "modal",
+  "project": "demo",
+  "baseUrl": "http://127.0.0.1:4173",
+  "url": "/",
+  "viewport": {
+    "width": 800,
+    "height": 620
+  },
+  "reference": "./designs/modal.png",
+  "actions": [
+    {
+      "type": "click",
+      "locator": {
+        "testId": "create-user-button"
+      }
+    },
+    {
+      "type": "waitFor",
+      "locator": {
+        "role": "dialog",
+        "name": "Create user",
+        "exact": true
+      }
+    }
+  ],
+  "capture": {
+    "mode": "element",
+    "target": {
+      "testId": "create-user-modal"
+    }
+  }
+}
