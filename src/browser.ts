@@ -109,6 +109,72 @@ export function safePageUrl(url: string, secrets: string[]) {
   return safe && !locatorPreviewsMatchSecret(safe, secrets) ? safe : undefined;
 }
 
+export interface ContentRegionObservation {
+  id: string;
+  label: string;
+  reference: { x: number; y: number; width: number; height: number };
+  status: 'excluded' | 'compared' | 'invalid' | 'unsupported';
+  reason?: string;
+  rows: number;
+  emptyStates: number;
+  actual?: { x: number; y: number; width: number; height: number };
+}
+
+async function visibleCount(locator: Locator, container: { x: number; y: number; width: number; height: number }, viewport: { width: number; height: number }) {
+  const count = await locator.count();
+  let visible = 0;
+  for (let index = 0; index < count; index++) {
+    const item = locator.nth(index);
+    if (!await item.isVisible()) continue;
+    const box = await item.boundingBox();
+    if (box && box.x < container.x + container.width && box.x + box.width > container.x
+      && box.y < container.y + container.height && box.y + box.height > container.y
+      && box.x < viewport.width && box.x + box.width > 0 && box.y < viewport.height && box.y + box.height > 0) visible++;
+  }
+  return visible;
+}
+
+async function inspectContentRegions(page: Page, config: ResolvedScenario) {
+  const regions = config.comparison.contentRegions;
+  if (!regions.length) return [] as ContentRegionObservation[];
+  if (config.capture.mode !== 'viewport' || config.capture.scale !== 'css') {
+    return regions.map(region => ({ id: region.id, label: region.label, reference: region.reference, status: 'unsupported' as const, rows: 0, emptyStates: 0,
+      reason: 'Content regions currently require viewport capture with CSS scale.' }));
+  }
+  const observed: ContentRegionObservation[] = [];
+  for (const region of regions) {
+    const result: ContentRegionObservation = { id: region.id, label: region.label, reference: region.reference,
+      status: 'invalid', rows: 0, emptyStates: 0 };
+    try {
+      const container = locate(page, region.container);
+      const containers = await container.count();
+      if (containers !== 1) {
+        result.reason = containers ? 'Container locator matched multiple elements.' : 'Container locator found no element.';
+      } else {
+        const box = await container.boundingBox();
+        if (!box) result.reason = 'Container has no visible bounding box.';
+        else {
+          const descendants = container.locator(':scope *');
+          result.rows = await visibleCount(locate(page, region.rows).and(descendants), box, config.viewport);
+          result.emptyStates = await visibleCount(locate(page, region.emptyState).and(descendants), box, config.viewport);
+        const left = Math.round(box.x), top = Math.round(box.y);
+        result.actual = { x: left, y: top, width: Math.max(0, Math.round(box.x + box.width) - left), height: Math.max(0, Math.round(box.y + box.height) - top) };
+        const aligned = Math.abs(box.x - region.reference.x) <= 8 && Math.abs(box.y - region.reference.y) <= 8
+          && Math.abs(box.width - region.reference.width) <= 8;
+        if (!aligned) result.reason = 'Container anchor does not align with the reference region.';
+        else if (result.rows && result.emptyStates) result.reason = 'Rows and the empty state are both visible.';
+        else if (!result.rows && result.emptyStates !== 1) result.reason = result.emptyStates ? 'Empty-state locator matched multiple visible elements.' : 'Neither rows nor the empty state is visible.';
+          else result.status = !result.rows ? 'excluded' : 'compared';
+        }
+      }
+    } catch {
+      result.reason = 'A content-region locator could not be inspected.';
+    }
+    observed.push(result);
+  }
+  return observed;
+}
+
 function actionError(error: unknown, fallback: 'ACTION_FAILED' | 'CAPTURE_FAILED') {
   if (error instanceof DesignError) return error;
   const message = error instanceof Error ? error.message : '';
@@ -260,7 +326,7 @@ function scaledSize(size: { width: number; height: number }, scale: number) {
   return { width: Math.ceil(size.width * scale), height: Math.ceil(size.height * scale) };
 }
 
-async function screenshot(page: Page, config: ResolvedScenario) {
+async function screenshot(page: Page, config: ResolvedScenario, beforeCapture?: () => Promise<void>) {
   const { capture, viewport, browser: { timeout, deviceScaleFactor } } = config;
   const { animations, caret, scale } = capture;
   const factor = scale === 'device' ? deviceScaleFactor : 1;
@@ -273,6 +339,7 @@ async function screenshot(page: Page, config: ResolvedScenario) {
       const frame = await handle.ownerFrame();
       if (!frame) throw new DesignError('LOCATOR_MISSING', 'Capture element detached from its frame.');
       await waitForResources(frame, capture, timeout, target);
+      await beforeCapture?.();
     } finally {
       await handle.dispose();
     }
@@ -285,6 +352,7 @@ async function screenshot(page: Page, config: ResolvedScenario) {
     return target.screenshot(options);
   }
   await waitForResources(page.mainFrame(), capture, timeout);
+  await beforeCapture?.();
   const size = capture.mode === 'fullPage' ? await page.evaluate(() => {
     const { body, documentElement: html } = document;
     return {
@@ -308,12 +376,22 @@ async function readStorageState(path: string): Promise<Exclude<BrowserContextOpt
 
 export interface BrowserDiagnostics {
   failure?: ActionFailure;
+  contentRegions?: ContentRegionObservation[];
   diagnostic?: Buffer;
   environment?: CaptureEnvironment;
   mocks: MockInfo[];
   finalUrl?: string;
 }
-export async function captureScenario(config: ResolvedScenario, diagnostics: BrowserDiagnostics, signal: AbortSignal) {
+function sameContentObservations(before: ContentRegionObservation[], after: ContentRegionObservation[]) {
+  return before.length === after.length && before.every((region, index) => {
+    const current = after[index];
+    return region.id === current.id && region.status === current.status && region.rows === current.rows
+      && region.emptyStates === current.emptyStates && region.actual?.x === current.actual?.x && region.actual?.y === current.actual?.y
+      && region.actual?.width === current.actual?.width && region.actual?.height === current.actual?.height;
+  });
+}
+
+export async function captureScenario(config: ResolvedScenario, diagnostics: BrowserDiagnostics, signal: AbortSignal, inspectContent = false) {
   const state = config.storageState ? await readStorageState(config.storageState) : undefined;
   const options = config.browser;
   const secrets = scenarioSecrets(config);
@@ -370,11 +448,26 @@ export async function captureScenario(config: ResolvedScenario, diagnostics: Bro
       checkAbort(signal);
       const capture = config.capture;
       if (capture.mode !== 'element') {
-        return await screenshot(page, config).catch(error => { throw actionError(error, 'CAPTURE_FAILED'); });
+        let before: ContentRegionObservation[] | undefined;
+        const image = await screenshot(page, config, async () => { if (inspectContent) before = await inspectContentRegions(page, config); }).catch(error => { throw actionError(error, 'CAPTURE_FAILED'); });
+        if (inspectContent) {
+          const after = await inspectContentRegions(page, config);
+          diagnostics.contentRegions = before && sameContentObservations(before, after) ? after : after.map(region => ({
+            ...region, status: 'invalid' as const, reason: 'Content region changed while the screenshot was captured.',
+          }));
+        }
+        return image;
       }
       let image: Buffer | undefined;
-      await runStep('capture', 'screenshot', capture.target, async () => { image = await screenshot(page, config); });
+      let before: ContentRegionObservation[] | undefined;
+      await runStep('capture', 'screenshot', capture.target, async () => { image = await screenshot(page, config, async () => { if (inspectContent) before = await inspectContentRegions(page, config); }); });
       if (!image) throw new DesignError('CAPTURE_FAILED', 'Browser returned no screenshot.');
+      if (inspectContent) {
+        const after = await inspectContentRegions(page, config);
+        diagnostics.contentRegions = before && sameContentObservations(before, after) ? after : after.map(region => ({
+          ...region, status: 'invalid' as const, reason: 'Content region changed while the screenshot was captured.',
+        }));
+      }
       return image;
     } catch (error) {
       checkAbort(signal);

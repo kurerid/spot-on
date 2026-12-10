@@ -24,6 +24,7 @@ interface ScenarioFlags extends CommonOptions, BrowserFlags {
   width?: string; height?: string; target?: string; fullPage?: boolean;
   profile?: string; storageState?: string; threshold?: string; maxDiffPixelRatio?: string; maxDiffPixels?: string;
   includeAa?: boolean; project?: string; name?: string; environment?: ConfigLayer['environment'];
+  shiftRegion?: string[];
   confirm?: boolean; replace?: boolean; fromReview?: string;
 }
 
@@ -70,6 +71,18 @@ function simpleModeOptions(command: Command) {
     .addOption(new Option('--environment <policy>', 'baseline environment compatibility').choices(['strict', 'warn', 'ignore']));
 }
 
+function shiftRegions(values: string[] | undefined) {
+  if (values === undefined) return undefined;
+  return values.map(value => {
+    const values = value.split(',');
+    if (values.length !== 4 || values.some(part => !/^\d+$/.test(part))) {
+      throw new DesignError('INVALID_ARGUMENT', '--shift-region must be x,y,width,height using non-negative integers.');
+    }
+    const [x, y, width, height] = values.map(Number);
+    return { x, y, width, height };
+  });
+}
+
 function browserSandbox(value: boolean | undefined) {
   const env = process.env.DESIGN_COMPARE_BROWSER_SANDBOX;
   if (value !== undefined || env === undefined) return value ?? true;
@@ -93,6 +106,7 @@ function layer(options: ScenarioFlags): ConfigLayer {
       maxDiffPixelRatio: num(options.maxDiffPixelRatio, '--max-diff-pixel-ratio'),
       maxDiffPixels: num(options.maxDiffPixels, '--max-diff-pixels'),
       includeAA: options.includeAa,
+      shiftRegions: shiftRegions(options.shiftRegion),
     },
   };
 }
@@ -110,6 +124,8 @@ const descriptions = {
 
 for (const mode of ['review', 'approve', 'verify'] as const) {
   const command = simpleModeOptions(program.command(mode).description(descriptions[mode]));
+  if (mode === 'review') command
+    .option('--shift-region <x,y,width,height>', 'analyze a reference PNG region for a pixel offset', (value, previous: string[] = []) => [...previous, value]);
   if (mode === 'approve') command
     .option('--confirm', 'explicitly authorize approval')
     .option('--replace', 'explicitly authorize replacing an existing approved baseline')

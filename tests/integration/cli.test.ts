@@ -11,6 +11,7 @@ import { promisify } from 'node:util';
 import { after, before, test } from 'node:test';
 import { chromium } from 'playwright';
 import { decodePng, encodePng } from '../../src/png.js';
+import { renderHtml } from '../../src/report.js';
 import type { Report } from '../../src/report.js';
 
 const exec = promisify(execFile);
@@ -125,6 +126,7 @@ test('global CLI surface, invalid arguments, doctor and safe init', async () => 
   assert.equal((await invoke(['--version'])).stdout.trim(), '1.0.0');
   for (const args of [
     ['review', '--width', 'not-number'],
+    ['review', '--shift-region', 'not,a,region'],
     ['review', '--target', 'body', '--full-page'],
     ['review', '--unknown'],
   ]) {
@@ -152,6 +154,9 @@ test('viewport, full-page and CLI CSS capture from different working directories
   assert.equal(report.comparison?.withinTolerance, false);
   assert.equal(report.comparison?.dimensionsMatch, true);
   assert.ok(report.artifacts.diff && report.artifacts.overlay && report.artifacts.html);
+  const shifts = await run(['review', '--url', base, '--reference', '../original.png',
+    '--width', '800', '--height', '620', '--shift-region', '1,1,20,20'], 0);
+  assert.equal(shifts.report.shiftAnalysis?.regions.length, 1);
   assert.deepEqual(await readFile(original), before);
 
   const full = await run(['review', '--url', base, '--reference', 'original.png',
@@ -339,8 +344,9 @@ test('approve cannot overwrite an original even through a filesystem alias', asy
   assert.deepEqual(await readFile(original), before);
 });
 
-test('offline HTML report toggles views, opacity and original scale', async () => {
-  const { report } = await run(['review', '--url', base, '--reference', original, '--width', '800', '--height', '620'], 0);
+test('offline HTML report toggles views, opacity, original scale and shift markers', async () => {
+  const { report } = await run(['review', '--url', base, '--reference', original, '--width', '800', '--height', '620',
+    '--shift-region', '700,550,50,50'], 0);
   const browser = await chromium.launch({ chromiumSandbox: env.DESIGN_COMPARE_BROWSER_SANDBOX !== 'false' });
   try {
     const page = await browser.newPage();
@@ -353,6 +359,43 @@ test('offline HTML report toggles views, opacity and original scale', async () =
     assert.equal(await page.locator('#blend-actual').evaluate(node => getComputedStyle(node).opacity), '0.76');
     await page.getByLabel('Original scale').check();
     assert.equal(await page.locator('body.native').count(), 1);
+    await page.locator('[data-shift-highlight]').click();
+    assert.equal(await page.locator('[data-panel="blend"]:visible').count(), 1);
+    assert.equal(await page.locator('[data-shift-box="0"]:visible').count(), 1);
+    assert.equal(await page.locator('[data-shift-box="0"]').evaluate(node => {
+      const box = node.getBoundingClientRect();
+      const scroll = node.closest('.scroll')!.getBoundingClientRect();
+      return box.top >= scroll.top && box.bottom <= scroll.bottom;
+    }), true);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('offline content highlights support multiple regions without throwing', async () => {
+  const report: Report = {
+    schemaVersion: 1, toolVersion: 'test', runId: 'content', startedAt: '2026-01-01T00:00:00.000Z', durationMs: 1,
+    project: 'demo', scenario: 'content', mode: 'review', executionStatus: 'success', comparisonStatus: 'different', referenceType: 'original',
+    capture: { mode: 'viewport', animations: 'disabled', caret: 'hide', scale: 'css', waitForImages: true, waitForFonts: true },
+    configurationHash: 'test', environmentPolicy: 'warn', authenticated: false, sandboxEnabled: true, mocks: [],
+    reference: { width: 100, height: 100 }, actual: { width: 100, height: 100, sha256: 'test' },
+    contentRegions: [
+      { id: 'first', label: 'First', reference: { x: 1, y: 1, width: 20, height: 20 }, actual: { x: 1, y: 1, width: 20, height: 5 }, status: 'excluded', rows: 0, emptyStates: 1 },
+      { id: 'second', label: 'Second', reference: { x: 30, y: 30, width: 20, height: 20 }, actual: { x: 30, y: 30, width: 20, height: 5 }, status: 'excluded', rows: 0, emptyStates: 1 },
+    ],
+    resultDir: root, reportPath: join(root, 'content-report.json'), artifacts: { reference: 'reference.png', actual: 'actual.png' }, warnings: [], errors: [],
+  };
+  const path = join(root, 'content-report.html');
+  await writeFile(path, renderHtml(report));
+  const browser = await chromium.launch({ chromiumSandbox: env.DESIGN_COMPARE_BROWSER_SANDBOX !== 'false' });
+  try {
+    const page = await browser.newPage();
+    await page.goto(pathToFileURL(path).href);
+    await page.locator('[data-content-highlight="1"]').click();
+    assert.equal(await page.locator('[data-panel="blend"]:visible').count(), 1);
+    assert.equal(await page.locator('[data-content-reference-box="1"]:visible').count(), 1);
+    assert.equal(await page.locator('[data-content-actual-box="1"]:visible').count(), 1);
+    assert.equal(await page.locator('[data-content-reference-box="0"]:visible').count(), 0);
   } finally {
     await browser.close();
   }

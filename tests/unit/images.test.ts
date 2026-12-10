@@ -68,6 +68,45 @@ test('ignore regions clip, union overlaps, and reject a fully masked image', () 
   })), { code: 'ALL_PIXELS_MASKED' });
 });
 
+test('shift analysis suggests the signed correction for a selected region', () => {
+  const reference = image(40, 40);
+  const actual = image(40, 40);
+  for (let y = 15; y < 24; y++) {
+    for (let x = 12; x < 21; x++) reference.data.writeUInt32BE(white, (y * 40 + x) * 4);
+  }
+  for (let y = 17; y < 26; y++) {
+    for (let x = 10; x < 19; x++) actual.data.writeUInt32BE(white, (y * 40 + x) * 4);
+  }
+  const result = compareImages(reference, actual, comparisonSchema.parse({ shiftRegions: [{ x: 0, y: 0, width: 40, height: 40 }] }));
+  assert.deepEqual(result.shiftAnalysis?.regions[0], {
+    requested: { x: 0, y: 0, width: 40, height: 40 },
+    analyzed: { x: 8, y: 8, width: 24, height: 24 },
+    status: 'suggested', dx: 2, dy: -2,
+    beforeDifferentPixels: 64, afterDifferentPixels: 0, improvementPixels: 64, improvementRatio: 1,
+    atSearchLimit: false,
+  });
+  assert.equal(result.metrics.differentPixels, 64);
+  assert.equal('shiftRegions' in result.metrics, false);
+});
+
+test('shift analysis clips edges, expands ignored regions, and declines ambiguous offsets', () => {
+  const equal = compareImages(image(24, 24), image(24, 24), comparisonSchema.parse({
+    shiftRegions: [{ x: 0, y: 0, width: 24, height: 24 }],
+  }));
+  assert.equal(equal.shiftAnalysis?.regions[0].status, 'no-confident-shift');
+  assert.deepEqual(equal.shiftAnalysis?.regions[0].analyzed, { x: 8, y: 8, width: 8, height: 8 });
+
+  const masked = compareImages(image(40, 40), image(40, 40), comparisonSchema.parse({
+    shiftRegions: [{ x: 8, y: 8, width: 24, height: 24 }],
+    ignoreRegions: [
+      { x: 8, y: 8, width: 24, height: 24, reason: 'volatile' },
+      { x: 39, y: 8, width: 1, height: 24, reason: 'outside' },
+    ],
+  }));
+  assert.equal(masked.shiftAnalysis?.regions[0].status, 'unusable');
+  assert.match(masked.shiftAnalysis?.regions[0].reason ?? '', /after exclusions/);
+});
+
 test('PNG codec rejects invalid, damaged and over-limit data and preserves bytes in approved PNG', () => {
   const reference = encodePng(image(3, 2));
   assert.deepEqual(decodePng(reference, 'Reference').data, image(3, 2).data);

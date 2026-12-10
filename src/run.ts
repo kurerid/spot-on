@@ -100,7 +100,7 @@ export async function runScenario(mode: Mode, config: ResolvedScenario, options:
     const reuse = mode === 'approve' && options.fromReview !== undefined;
     options.log?.(reuse ? 'Checking review report and PNG hash.' : 'Launching Chromium and running the scenario.');
     const reviewed = reuse ? await readReviewedActual(options.fromReview!, config, report.configurationHash) : undefined;
-    const bytes = reviewed?.bytes ?? await captureScenario(config, diagnostics, options.signal);
+    const bytes = reviewed?.bytes ?? await captureScenario(config, diagnostics, options.signal, mode === 'review');
     checkAbort(options.signal);
     const actual = decodePng(bytes, 'Actual screenshot');
     report.actual = { ...describe(actual), sha256: sha256(bytes) };
@@ -137,13 +137,49 @@ export async function runScenario(mode: Mode, config: ResolvedScenario, options:
       options.log?.('Comparing PNG pixels.');
       let comparison: ReturnType<typeof compareImages>;
       try {
-        comparison = compareImages(reference, actual, config.comparison);
+        comparison = compareImages(reference, actual, config.comparison, mode === 'review');
       } catch (error) {
         if (error instanceof DesignError) throw error;
         throw new DesignError('COMPARISON_FAILED', 'Pixel comparison or PNG encoding failed.');
       }
       checkAbort(options.signal);
       report.comparison = comparison.metrics;
+      if (mode === 'review') report.shiftAnalysis = comparison.shiftAnalysis;
+      if (mode === 'review') {
+        report.contentRegions = diagnostics.contentRegions;
+        for (const region of diagnostics.contentRegions ?? []) {
+          const { x, y, width, height } = region.reference;
+          if (region.status === 'excluded' && (!comparison.metrics.dimensionsMatch || x + width > reference.width || y + height > reference.height
+            || x + width > actual.width || y + height > actual.height)) {
+            region.status = 'invalid';
+            region.reason = 'Reference region does not fit in the shared screenshot area.';
+          }
+        }
+        const excluded = diagnostics.contentRegions?.filter(region => region.status === 'excluded').map(region => ({
+          ...region.reference,
+          reason: `confirmed empty content region: ${region.id}`,
+        })) ?? [];
+        if (excluded.length) {
+          try {
+            const content = compareImages(reference, actual, {
+              ...config.comparison,
+              ignoreRegions: [...config.comparison.ignoreRegions, ...excluded],
+              shiftRegions: [], contentRegions: [],
+            }, false, false);
+            report.contentComparison = content.metrics;
+          } catch (error) {
+            if (error instanceof DesignError && error.code === 'ALL_PIXELS_MASKED') {
+              for (const region of diagnostics.contentRegions ?? []) {
+                if (region.status === 'excluded') {
+                  region.status = 'invalid';
+                  region.reason = 'Exclusion would cover every comparable pixel.';
+                }
+              }
+              report.warnings.push('Content-region exclusion covers every comparable pixel. The primary comparison remains available.');
+            } else throw error;
+          }
+        }
+      }
       report.comparisonStatus = comparison.metrics.dimensionsMatch && comparison.metrics.differentPixels === 0 ? 'match' : 'different';
       if (!comparison.metrics.dimensionsMatch) report.warnings.push('PNG dimensions differ. Pixel metrics cover the shared area.');
       if (comparison.diff && comparison.overlay) {

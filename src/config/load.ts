@@ -192,6 +192,12 @@ export async function loadScenario(mode: Mode, cli: ConfigLayer, options: {
   if (mode === 'review' && !config.reference) {
     throw new DesignError('CONFIG_INVALID', 'Review requires --reference or scenario.reference.');
   }
+  if (mode === 'review') {
+    const shiftPixels = config.comparison.shiftRegions.reduce((total, region) => total + region.width * region.height, 0);
+    if (shiftPixels > 250_000) {
+      throw new DesignError('CONFIG_INVALID', 'comparison.shiftRegions may cover at most 250000 pixels in total.');
+    }
+  }
   const state = config.auth && ('profile' in config.auth ? profilePath(storage, config.auth.profile) : config.auth.storageState);
   return {
     ...config,

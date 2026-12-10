@@ -69,7 +69,19 @@ test('scenario schema rejects unknown fields, invalid unions, paths and paramete
     { schemaVersion: 1, auth: { profile: 'demo', storageState: 'state.json' } },
   ];
   for (const raw of invalid) assert.equal(sourceScenarioSchema.safeParse(raw).success, false, JSON.stringify(raw));
+  assert.equal(sourceScenarioSchema.safeParse({ schemaVersion: 1, comparison: { shiftRegions: [{ x: 1, y: 2, width: 3, height: 4 }] } }).success, true);
+  assert.equal(sourceScenarioSchema.safeParse({ schemaVersion: 1, comparison: { contentRegions: [{
+    id: 'rows', label: 'Rows', reference: { x: 1, y: 2, width: 3, height: 4 },
+    container: { testId: 'table' }, rows: { testId: 'row' }, emptyState: { testId: 'empty' }, whenEmpty: 'exclude',
+  }] } }).success, true);
+  assert.equal(sourceScenarioSchema.safeParse({ schemaVersion: 1, comparison: { contentRegions: [{
+    id: 'rows', label: 'Rows', reference: { x: 1, y: 2, width: 3, height: 4 },
+    container: { testId: 'table' }, rows: { testId: 'row' }, emptyState: { testId: 'empty' }, whenEmpty: 'ignore',
+  }] } }).success, false);
   await assert.rejects(loadScenario('review', { url: 'http://localhost' }, { env: {} }), { code: 'CONFIG_INVALID' });
+  await assert.rejects(loadScenario('review', {
+    url: 'http://localhost', reference: 'reference.png', comparison: { shiftRegions: [{ x: 0, y: 0, width: 500, height: 501 }] },
+  }, { env: {} }), { code: 'CONFIG_INVALID' });
   await assert.rejects(loadScenario('verify', { url: 'http://localhost', viewport: { width: 5000, height: 5000 } }, { env: {} }), { code: 'IMAGE_LIMIT' });
   assert.throws(() => httpUrl('file:///etc/passwd'), { code: 'CONFIG_INVALID' });
   assert.throws(() => httpUrl('http://user:secret@example.com'), { code: 'CONFIG_INVALID' });

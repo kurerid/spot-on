@@ -273,6 +273,22 @@
           "items": {
             "$ref": "#/$defs/__schema20"
           }
+        },
+        "shiftRegions": {
+          "default": [],
+          "maxItems": 8,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/__schema22"
+          }
+        },
+        "contentRegions": {
+          "default": [],
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/__schema23"
+          }
         }
       },
       "additionalProperties": false
@@ -287,7 +303,7 @@
       "maxItems": 50,
       "type": "array",
       "items": {
-        "$ref": "#/$defs/__schema22"
+        "$ref": "#/$defs/__schema24"
       }
     },
     "environment": {
@@ -927,21 +943,84 @@
       "maximum": 16384
     },
     "__schema22": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "$ref": "#/$defs/__schema21"
+        },
+        "y": {
+          "$ref": "#/$defs/__schema21"
+        },
+        "width": {
+          "minimum": 1,
+          "$ref": "#/$defs/__schema21"
+        },
+        "height": {
+          "minimum": 1,
+          "$ref": "#/$defs/__schema21"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "width",
+        "height"
+      ],
+      "additionalProperties": false
+    },
+    "__schema23": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/__schema0"
+        },
+        "label": {
+          "$ref": "#/$defs/__schema2"
+        },
+        "reference": {
+          "$ref": "#/$defs/__schema22"
+        },
+        "container": {
+          "$ref": "#/$defs/__schema6"
+        },
+        "rows": {
+          "$ref": "#/$defs/__schema6"
+        },
+        "emptyState": {
+          "$ref": "#/$defs/__schema6"
+        },
+        "whenEmpty": {
+          "type": "string",
+          "const": "exclude"
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "reference",
+        "container",
+        "rows",
+        "emptyState",
+        "whenEmpty"
+      ],
+      "additionalProperties": false
+    },
+    "__schema24": {
       "anyOf": [
         {
           "type": "object",
           "properties": {
             "url": {
-              "$ref": "#/$defs/__schema23"
-            },
-            "method": {
-              "$ref": "#/$defs/__schema24"
-            },
-            "status": {
               "$ref": "#/$defs/__schema25"
             },
-            "json": {
+            "method": {
               "$ref": "#/$defs/__schema26"
+            },
+            "status": {
+              "$ref": "#/$defs/__schema27"
+            },
+            "json": {
+              "$ref": "#/$defs/__schema28"
             }
           },
           "required": [
@@ -954,13 +1033,13 @@
           "type": "object",
           "properties": {
             "url": {
-              "$ref": "#/$defs/__schema23"
+              "$ref": "#/$defs/__schema25"
             },
             "method": {
-              "$ref": "#/$defs/__schema24"
+              "$ref": "#/$defs/__schema26"
             },
             "status": {
-              "$ref": "#/$defs/__schema25"
+              "$ref": "#/$defs/__schema27"
             },
             "fixture": {
               "$ref": "#/$defs/__schema3"
@@ -978,11 +1057,11 @@
         }
       ]
     },
-    "__schema23": {
+    "__schema25": {
       "description": "Playwright URL glob matched against the complete request URL",
       "$ref": "#/$defs/__schema2"
     },
-    "__schema24": {
+    "__schema26": {
       "default": "GET",
       "type": "string",
       "enum": [
@@ -995,13 +1074,13 @@
         "OPTIONS"
       ]
     },
-    "__schema25": {
+    "__schema27": {
       "default": 200,
       "type": "integer",
       "minimum": 200,
       "maximum": 599
     },
-    "__schema26": {
+    "__schema28": {
       "anyOf": [
         {
           "type": "string"
@@ -1018,7 +1097,7 @@
         {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/__schema26"
+            "$ref": "#/$defs/__schema28"
           }
         },
         {
@@ -1027,7 +1106,7 @@
             "type": "string"
           },
           "additionalProperties": {
-            "$ref": "#/$defs/__schema26"
+            "$ref": "#/$defs/__schema28"
           }
         }
       ]

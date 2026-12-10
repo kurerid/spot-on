@@ -88,12 +88,27 @@ export const regionSchema = z.strictObject({
   width: coordinate.min(1), height: coordinate.min(1),
   reason: shortText,
 });
+export const shiftRegionSchema = z.strictObject({
+  x: coordinate, y: coordinate,
+  width: coordinate.min(1), height: coordinate.min(1),
+});
+export const contentRegionSchema = z.strictObject({
+  id: slug,
+  label: shortText,
+  reference: shiftRegionSchema,
+  container: locatorSchema,
+  rows: locatorSchema,
+  emptyState: locatorSchema,
+  whenEmpty: z.literal('exclude'),
+});
 export const comparisonSchema = z.strictObject({
   threshold: z.number().min(0).max(1).default(0.1),
   maxDiffPixelRatio: z.number().min(0).max(1).optional(),
   maxDiffPixels: z.number().int().min(0).max(MAX_IMAGE_PIXELS).optional(),
   includeAA: z.boolean().default(false),
   ignoreRegions: z.array(regionSchema).max(100).default([]),
+  shiftRegions: z.array(shiftRegionSchema).max(8).default([]),
+  contentRegions: z.array(contentRegionSchema).max(20).default([]),
 });
 const auth = z.union([
   z.strictObject({ profile: slug, expectedUrl: httpUrl.optional() }),
